@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Model API Parameter Tester</title>
+<style>
+:root {
+  --bg: #1a1a2e;
+  --surface: #16213e;
+  --surface2: #0f3460;
+  --border: #2a2a4a;
+  --text: #e0e0e0;
+  --text2: #a0a0b8;
+  --accent: #4fc3f7;
+  --accent2: #29b6f6;
+  --danger: #ef5350;
+  --success: #66bb6a;
+  --user-bubble: #1a3a5c;
+  --ai-bubble: #1e293b;
+  --code-bg: #0d1117;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+}
+
+.app { display: flex; height: 100vh; }
+
+/* ── Sidebar ── */
+.sidebar {
+  width: 380px;
+  min-width: 380px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 16px;
+  gap: 14px;
+}
+
+.sidebar h1 { font-size: 18px; font-weight: 600; color: var(--accent); margin-bottom: 2px; }
+
+.section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text2);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-top: 4px;
+}
+
+.form-group { display: flex; flex-direction: column; gap: 4px; }
+.form-group label { font-size: 12px; color: var(--text2); }
+.form-group input, .form-group select {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 13px;
+  outline: none;
+  transition: border .2s;
+}
+.form-group input:focus, .form-group select:focus { border-color: var(--accent); }
+
+/* Mode radios */
+.mode-row { display: flex; gap: 16px; }
+.mode-row label { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; color: var(--text); }
+.mode-row input[type="radio"] { accent-color: var(--accent); }
+
+/* ── Parameter Grid ── */
+.param-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.param-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: border .2s, opacity .2s;
+}
+.param-card.disabled { opacity: 0.45; }
+
+.param-card .toggle {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.param-card .toggle input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; z-index: 1; cursor: pointer; }
+.param-card .toggle .slider {
+  position: absolute;
+  inset: 0;
+  background: #555;
+  border-radius: 20px;
+  pointer-events: none;
+  transition: background .2s;
+}
+.param-card .toggle .slider::before {
+  content: '';
+  position: absolute;
+  width: 14px; height: 14px;
+  left: 3px; top: 3px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform .2s;
+}
+.param-card .toggle input:checked + .slider { background: var(--accent2); }
+.param-card .toggle input:checked + .slider::before { transform: translateX(14px); }
+
+.param-card .info { flex: 1; min-width: 0; }
+.param-card .info .name { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.param-card .info input, .param-card .info select {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  padding: 3px 0;
+  outline: none;
+}
+.param-card .info select { cursor: pointer; }
+
+/* Button */
+.btn {
+  background: var(--accent2);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .2s, opacity .2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.btn:hover { background: var(--accent); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── Main Content ── */
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Tabs */
+.tab-bar {
+  display: flex;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.tab-bar .tab {
+  padding: 10px 16px;
+  font-size: 12px;
+  color: var(--text2);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  transition: color .2s, border .2s;
+  user-select: none;
+}
+.tab-bar .tab:hover { color: var(--text); }
+.tab-bar .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-bar .tab .status-dot {
+  display: inline-block;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+.tab-bar .tab .status-dot.ok { background: var(--success); }
+.tab-bar .tab .status-dot.err { background: var(--danger); }
+.tab-bar .tab .status-dot.pending { background: #f0ad4e; animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* Chat area */
+.chat-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text2);
+  font-size: 14px;
+}
+
+/* Chat bubbles */
+.chat-msg { display: flex; flex-direction: column; max-width: 85%; animation: fadeIn .3s; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+
+.chat-msg.user { align-self: flex-end; }
+.chat-msg.user .bubble { background: var(--user-bubble); border-radius: 16px 16px 4px 16px; }
+
+.chat-msg.assistant { align-self: flex-start; }
+.chat-msg.assistant .bubble { background: var(--ai-bubble); border-radius: 16px 16px 16px 4px; }
+
+.chat-msg.system-msg { align-self: center; max-width: 95%; }
+.chat-msg.system-msg .bubble {
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  font-style: italic;
+  font-size: 13px;
+}
+
+.chat-msg .label {
+  font-size: 11px;
+  color: var(--text2);
+  margin-bottom: 4px;
+  padding: 0 8px;
+}
+.chat-msg.user .label { text-align: right; }
+.chat-msg .bubble {
+  padding: 12px 16px;
+  line-height: 1.6;
+  font-size: 14px;
+  word-wrap: break-word;
+}
+
+.chat-msg .bubble p { margin: 4px 0; }
+.chat-msg .bubble pre {
+  background: var(--code-bg);
+  border-radius: 6px;
+  padding: 12px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.chat-msg .bubble code { font-family: 'Consolas', 'Fira Code', monospace; font-size: 13px; }
+.chat-msg .bubble :not(pre) > code {
+  background: var(--code-bg);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+/* Blinking cursor */
+.cursor-blink {
+  display: inline-block;
+  width: 2px;
+  height: 16px;
+  background: var(--accent);
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  animation: blink 0.8s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* Reasoning block */
+.reasoning-block {
+  border-left: 3px solid #f0ad4e;
+  padding: 8px 12px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: #f0ad4e;
+  background: rgba(240, 173, 78, 0.08);
+  border-radius: 0 6px 6px 0;
+}
+.reasoning-block .reasoning-label { font-weight: 600; margin-bottom: 4px; font-size: 11px; text-transform: uppercase; }
+
+/* Raw data panel */
+.raw-panel {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.raw-panel .raw-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text2);
+  user-select: none;
+}
+.raw-panel .raw-header:hover { color: var(--text); }
+.raw-panel .raw-body {
+  display: none;
+  padding: 0 16px 16px;
+  gap: 12px;
+}
+.raw-panel.open .raw-body { display: flex; }
+.raw-panel .raw-col { flex: 1; min-width: 0; }
+.raw-panel .raw-col h4 { font-size: 11px; color: var(--text2); margin-bottom: 6px; text-transform: uppercase; }
+.raw-panel .raw-col pre {
+  background: var(--code-bg);
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 12px;
+  max-height: 300px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* Error badge */
+.error-badge {
+  display: inline-block;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  margin-left: 6px;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+
+/* Responsive */
+@media (max-width: 900px) {
+  .app { flex-direction: column; }
+  .sidebar { width: 100%; min-width: 0; max-height: 45vh; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- ═══ SIDEBAR ═══ -->
+  <aside class="sidebar">
+    <h1>API Parameter Tester</h1>
+
+    <div class="section-title">Configuration</div>
+    <div class="form-group">
+      <label>Target API URL</label>
+      <input id="cfg-url" value="http://localhost:8000/mock/v1/chat/completions" placeholder="https://api.example.com/v1/chat/completions">
+    </div>
+    <div class="form-group">
+      <label>API Key</label>
+      <input id="cfg-key" type="password" value="mock-key" placeholder="sk-...">
+    </div>
+    <div class="form-group">
+      <label>Model Name</label>
+      <input id="cfg-model" value="mock-model" placeholder="gpt-4o">
+    </div>
+    <div class="form-group">
+      <label>System Prompt (optional)</label>
+      <input id="cfg-system" placeholder="You are a helpful assistant.">
+    </div>
+    <div class="form-group">
+      <label>User Message</label>
+      <input id="cfg-message" value="Hello, this is a test message.">
+    </div>
+
+    <div class="section-title">Test Mode</div>
+    <div class="mode-row">
+      <label><input type="radio" name="mode" value="individual" checked> Individual</label>
+      <label><input type="radio" name="mode" value="combined"> Combined</label>
+    </div>
+
+    <div class="section-title">Parameters</div>
+    <div class="param-grid" id="param-grid"></div>
+
+    <button class="btn" id="btn-start" onclick="startTest()">
+      <span>Run Tests</span>
+    </button>
+  </aside>
+
+  <!-- ═══ MAIN ═══ -->
+  <div class="main">
+    <div class="tab-bar" id="tab-bar">
+      <div class="tab active" data-tab="__placeholder__" style="cursor:default;color:var(--text2)">
+        Run tests to see results
+      </div>
+    </div>
+
+    <div class="chat-area" id="chat-area">
+      <div class="empty-state">Configure parameters on the left and click "Run Tests"</div>
+    </div>
+
+    <div class="raw-panel" id="raw-panel">
+      <div class="raw-header" onclick="toggleRaw()">
+        <span>Raw Data ▸ Request / Response JSON</span>
+        <span id="raw-toggle-icon">▸</span>
+      </div>
+      <div class="raw-body">
+        <div class="raw-col">
+          <h4>Request</h4>
+          <pre id="raw-request">-</pre>
+        </div>
+        <div class="raw-col">
+          <h4>Response</h4>
+          <pre id="raw-response">-</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Parameter definitions ──
+const PARAMS = [
+  { name: 'temperature',       label: 'temperature',       type: 'number', default: 0.7 },
+  { name: 'top_p',             label: 'top_p',             type: 'number', default: 0.5 },
+  { name: 'max_tokens',        label: 'max_tokens',        type: 'number', default: 100 },
+  { name: 'stream',            label: 'stream',            type: 'select', default: true,
+    options: [{v:true,l:'true'},{v:false,l:'false'}] },
+  { name: 'presence_penalty',  label: 'presence_penalty',  type: 'number', default: 0.5 },
+  { name: 'frequency_penalty', label: 'frequency_penalty', type: 'number', default: 0.5 },
+  { name: 'response_format',   label: 'response_format',   type: 'text', default: '{"type":"json_object"}' },
+  { name: 'user',              label: 'user',              type: 'text', default: 'test-user-001' },
+  { name: 'thinking',          label: 'thinking',          type: 'select', default: true,
+    options: [{v:true,l:'true'},{v:false,l:'false'}] },
+  { name: 'enable_thinking',   label: 'enable_thinking',   type: 'select', default: true,
+    options: [{v:true,l:'true'},{v:false,l:'false'}] },
+  { name: 'reasoning_effort',  label: 'reasoning_effort',  type: 'select', default: 'medium',
+    options: [{v:'low',l:'low'},{v:'medium',l:'medium'},{v:'high',l:'high'}] },
+];
+
+// ── State ──
+let activeTab = null;
+let tabData = {};         // tabId -> { status: 'pending'|'ok'|'err', ... }
+let textAccum = {};       // tabId -> accumulated text for streaming
+let reasoningAccum = {};  // tabId -> accumulated reasoning
+let eventSource = null;
+let running = false;
+
+// ── Build param grid ──
+function buildParamGrid() {
+  const grid = document.getElementById('param-grid');
+  grid.innerHTML = PARAMS.map(p => {
+    const valInput = p.type === 'select'
+      ? `<select class="param-val" data-param="${p.name}">${p.options.map(o =>
+          `<option value="${o.v}" ${String(o.v)===String(p.default)?'selected':''}>${o.l}</option>`
+        ).join('')}</select>`
+      : `<input class="param-val" data-param="${p.name}" type="${p.type}" value="${escapeHtml(String(p.default))}" step="any">`;
+    const checkedAttr = p.name === 'stream' ? ' checked' : '';
+    return `
+      <div class="param-card${checkedAttr ? '' : ' disabled'}" id="card-${p.name}">
+        <label class="toggle">
+          <input type="checkbox" class="param-enable" data-param="${p.name}"${checkedAttr} onchange="toggleCard('${p.name}')">
+          <span class="slider"></span>
+        </label>
+        <div class="info">
+          <div class="name">${p.label}</div>
+          ${valInput}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function toggleCard(name) {
+  const card = document.getElementById('card-' + name);
+  const enabled = document.querySelector(`.param-enable[data-param="${name}"]`).checked;
+  card.classList.toggle('disabled', !enabled);
+}
+
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+// ── Collect config ──
+function collectConfig() {
+  const params = {};
+  PARAMS.forEach(p => {
+    const enabled = document.querySelector(`.param-enable[data-param="${p.name}"]`).checked;
+    let value = document.querySelector(`.param-val[data-param="${p.name}"]`).value;
+    if (p.type === 'number') value = parseFloat(value);
+    if (p.type === 'select' && (p.default === true || p.default === false)) value = value === 'true';
+    params[p.name] = { enabled, value };
+  });
+  return {
+    base_url: document.getElementById('cfg-url').value.trim(),
+    api_key: document.getElementById('cfg-key').value.trim(),
+    model: document.getElementById('cfg-model').value.trim(),
+    system_prompt: document.getElementById('cfg-system').value.trim(),
+    user_message: document.getElementById('cfg-message').value.trim(),
+    mode: document.querySelector('input[name="mode"]:checked').value,
+    parameters: params,
+  };
+}
+
+function validateConfig(cfg) {
+  if (!cfg.base_url) return 'Target API URL is required';
+  if (!cfg.api_key) return 'API Key is required';
+  if (!cfg.model) return 'Model Name is required';
+  if (!cfg.user_message) return 'User Message is required';
+  const hasEnabled = Object.values(cfg.parameters).some(p => p.enabled);
+  if (!hasEnabled) return 'Enable at least one parameter to test';
+  return null;
+}
+
+// ── Start test ──
+async function startTest() {
+  if (running) return;
+  const cfg = collectConfig();
+  const err = validateConfig(cfg);
+  if (err) { alert(err); return; }
+
+  running = true;
+  const btn = document.getElementById('btn-start');
+  btn.disabled = true;
+  btn.innerHTML = '<span>Running...</span>';
+
+  // Reset state
+  tabData = {};
+  textAccum = {};
+  reasoningAccum = {};
+  activeTab = null;
+  document.getElementById('tab-bar').innerHTML = '';
+  document.getElementById('chat-area').innerHTML = '';
+  closeRaw();
+
+  try {
+    const resp = await fetch('/api/test/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg),
+    });
+    const { session_id } = await resp.json();
+    connectEvents(session_id);
+  } catch (e) {
+    alert('Failed to start test: ' + e.message);
+    running = false;
+    btn.disabled = false;
+    btn.innerHTML = '<span>Run Tests</span>';
+  }
+}
+
+// ── SSE connection ──
+function connectEvents(sessionId) {
+  if (eventSource) eventSource.close();
+  eventSource = new EventSource(`/api/test/${sessionId}/events`);
+
+  eventSource.onmessage = (e) => {
+    let data;
+    try { data = JSON.parse(e.data); } catch (_) { return; }
+    handleEvent(data);
+  };
+
+  eventSource.onerror = () => {
+    // EventSource will auto-reconnect; if we got 'done', it's closed gracefully
+  };
+}
+
+function handleEvent(data) {
+  switch (data.type) {
+    case 'baseline':
+      ensureTab('__baseline__', 'Baseline', null);
+      updateTabStatus('__baseline__', data.error ? 'err' : 'ok');
+      renderChatView('__baseline__', data);
+      registerTabData('__baseline__', data);
+      if (!activeTab) switchTab('__baseline__');
+      break;
+
+    case 'test_start':
+      ensureTab(data.parameter, data.parameter, data.value);
+      updateTabStatus(data.parameter, 'pending');
+      textAccum[data.parameter] = '';
+      reasoningAccum[data.parameter] = '';
+      registerTabData(data.parameter, data);
+      renderChatViewStart(data.parameter, data);
+      if (!activeTab) switchTab(data.parameter);
+      break;
+
+    case 'chunk':
+      if (data.chunk_type === 'reasoning') {
+        reasoningAccum[data.parameter] = (reasoningAccum[data.parameter] || '') + data.content;
+      } else {
+        textAccum[data.parameter] = (textAccum[data.parameter] || '') + data.content;
+      }
+      renderChatViewStream(data.parameter);
+      break;
+
+    case 'test_done':
+      updateTabStatus(data.parameter, data.error ? 'err' : 'ok');
+      registerTabData(data.parameter, data);
+      if (!textAccum[data.parameter]) textAccum[data.parameter] = data.response_text || '';
+      renderChatViewFinal(data.parameter, data);
+      break;
+
+    case 'error':
+      updateTabStatus(data.parameter, 'err');
+      break;
+
+    case 'done':
+      running = false;
+      eventSource.close();
+      eventSource = null;
+      const btn = document.getElementById('btn-start');
+      btn.disabled = false;
+      btn.innerHTML = '<span>Run Tests</span>';
+      finalizeAllTabs();
+      break;
+  }
+}
+
+// ── Tab management ──
+function ensureTab(tabId, label, value) {
+  if (tabData[tabId]) return;
+  tabData[tabId] = { status: 'pending', label, value, request: null, responseJson: null, done: false };
+  const bar = document.getElementById('tab-bar');
+  // Remove placeholder
+  const ph = bar.querySelector('[data-tab="__placeholder__"]');
+  if (ph) ph.remove();
+
+  const dot = '<span class="status-dot pending"></span>';
+  const div = document.createElement('div');
+  div.className = 'tab';
+  div.dataset.tab = tabId;
+  const valueStr = value != null && typeof value !== 'object' ? '=' + escapeHtml(String(value)) : '';
+  div.innerHTML = `${dot}${escapeHtml(label)}${valueStr}`;
+  div.onclick = () => switchTab(tabId);
+  bar.appendChild(div);
+}
+
+function updateTabStatus(tabId, status) {
+  if (!tabData[tabId]) return;
+  tabData[tabId].status = status;
+  const tab = document.querySelector(`.tab[data-tab="${escapeCss(tabId)}"]`);
+  if (!tab) return;
+  const dotClass = status === 'ok' ? 'ok' : status === 'err' ? 'err' : 'pending';
+  const d = tabData[tabId];
+  const valueStr = d.value != null && typeof d.value !== 'object' ? '=' + escapeHtml(String(d.value)) : '';
+  tab.innerHTML = `<span class="status-dot ${dotClass}"></span>${escapeHtml(d.label)}${valueStr}`;
+}
+
+function switchTab(tabId) {
+  activeTab = tabId;
+  document.querySelectorAll('.tab-bar .tab').forEach(t => t.classList.remove('active'));
+  const tab = document.querySelector(`.tab[data-tab="${escapeCss(tabId)}"]`);
+  if (tab) tab.classList.add('active');
+
+  // Render saved content
+  const area = document.getElementById('chat-area');
+  area.innerHTML = '';
+  const content = area.dataset['content_' + tabId];
+  if (content) area.innerHTML = content;
+
+  // Update raw panel
+  const td = tabData[tabId];
+  if (td && td.request) {
+    document.getElementById('raw-request').textContent = JSON.stringify(td.request, null, 2);
+  }
+  if (td && td.responseJson !== undefined) {
+    const resp = typeof td.responseJson === 'string' ? td.responseJson : JSON.stringify(td.responseJson, null, 2);
+    document.getElementById('raw-response').textContent = resp;
+  }
+}
+
+function escapeCss(s) { return CSS.escape(s); }
+
+function registerTabData(tabId, data) {
+  if (!tabData[tabId]) return;
+  if (data.request) tabData[tabId].request = data.request;
+  if (data.response_json !== undefined) tabData[tabId].responseJson = data.response_json;
+  if (data.error) tabData[tabId].error = data.error;
+}
+
+// ── Chat rendering ──
+function buildMessagesHtml(systemPrompt, userMessage) {
+  let html = '';
+  if (systemPrompt && systemPrompt.trim()) {
+    html += `<div class="chat-msg system-msg"><div class="label">System</div><div class="bubble">${escapeHtml(systemPrompt)}</div></div>`;
+  }
+  html += `<div class="chat-msg user"><div class="label">User</div><div class="bubble">${escapeHtml(userMessage)}</div></div>`;
+  return html;
+}
+
+function renderChatView(tabId, data) {
+  // For baseline / completed non-streaming results
+  const sysPrompt = document.getElementById('cfg-system').value.trim();
+  const userMsg = document.getElementById('cfg-message').value.trim();
+  let html = buildMessagesHtml(sysPrompt, userMsg);
+  html += buildAssistantBubble(data.response_text || '', data.error, false);
+  setChatContent(tabId, html);
+}
+
+function renderChatViewStart(tabId, data) {
+  const sysPrompt = document.getElementById('cfg-system').value.trim();
+  const userMsg = document.getElementById('cfg-message').value.trim();
+  let html = buildMessagesHtml(sysPrompt, userMsg);
+  html += buildAssistantBubble('', null, true);
+  setChatContent(tabId, html);
+}
+
+function renderChatViewStream(tabId) {
+  const sysPrompt = document.getElementById('cfg-system').value.trim();
+  const userMsg = document.getElementById('cfg-message').value.trim();
+  let html = buildMessagesHtml(sysPrompt, userMsg);
+  html += buildAssistantBubble(
+    textAccum[tabId] || '',
+    null,
+    true,
+    reasoningAccum[tabId] || ''
+  );
+  setChatContent(tabId, html);
+}
+
+function renderChatViewFinal(tabId, data) {
+  const sysPrompt = document.getElementById('cfg-system').value.trim();
+  const userMsg = document.getElementById('cfg-message').value.trim();
+  const text = textAccum[tabId] || data.response_text || '';
+  let html = buildMessagesHtml(sysPrompt, userMsg);
+  html += buildAssistantBubble(text, data.error, false, reasoningAccum[tabId] || '');
+  setChatContent(tabId, html);
+}
+
+function mdToHtml(text) {
+  // Lightweight markdown-like rendering — no external deps needed
+  let html = escapeHtml(text);
+  // Code blocks ```...```
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
+  // Inline code `...`
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // Bold **text**
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // Italic *text*
+  html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  // Newlines to <br>
+  html = html.replace(/\n/g, '<br>');
+  return html;
+}
+
+function buildAssistantBubble(text, error, isStreaming, reasoningText) {
+  let inner = '';
+  if (reasoningText && reasoningText.trim()) {
+    inner += `<div class="reasoning-block"><div class="reasoning-label">Reasoning</div>${mdToHtml(reasoningText)}</div>`;
+  }
+  if (text) {
+    inner += mdToHtml(text);
+  } else if (isStreaming && !reasoningText) {
+    inner += '<span style="color:var(--text2)">Waiting for response...</span>';
+  }
+  if (isStreaming) {
+    inner += '<span class="cursor-blink"></span>';
+  }
+  if (error && !isStreaming) {
+    inner += `<span class="error-badge">Error: ${escapeHtml(error)}</span>`;
+  }
+  return `<div class="chat-msg assistant"><div class="label">Assistant</div><div class="bubble">${inner}</div></div>`;
+}
+
+function setChatContent(tabId, html) {
+  document.getElementById('chat-area').dataset['content_' + tabId] = html;
+  if (activeTab === tabId) {
+    document.getElementById('chat-area').innerHTML = html;
+    // Scroll to bottom
+    const area = document.getElementById('chat-area');
+    area.scrollTop = area.scrollHeight;
+  }
+}
+
+function finalizeAllTabs() {
+  // Remove cursor from all buffered content
+  Object.keys(tabData).forEach(tabId => {
+    let html = document.getElementById('chat-area').dataset['content_' + tabId] || '';
+    html = html.replace(/<span class="cursor-blink"><\/span>/g, '');
+    document.getElementById('chat-area').dataset['content_' + tabId] = html;
+  });
+  if (activeTab && tabData[activeTab]) {
+    document.getElementById('chat-area').innerHTML = document.getElementById('chat-area').dataset['content_' + activeTab] || '';
+  }
+}
+
+// ── Raw panel toggle ──
+function toggleRaw() {
+  const panel = document.getElementById('raw-panel');
+  const icon = document.getElementById('raw-toggle-icon');
+  panel.classList.toggle('open');
+  icon.textContent = panel.classList.contains('open') ? '▾' : '▸';
+}
+
+function closeRaw() {
+  const panel = document.getElementById('raw-panel');
+  panel.classList.remove('open');
+  document.getElementById('raw-toggle-icon').textContent = '▸';
+}
+
+// ── Init ──
+buildParamGrid();
+</script>
+</body>
+</html>
